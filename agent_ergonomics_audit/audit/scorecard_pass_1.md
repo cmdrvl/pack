@@ -13,6 +13,6 @@
 
 ## Preflight
 
-`bash scripts/preflight.sh /Users/zac/Source/cmdrvl/pack` failed only on missing
+`bash scripts/preflight.sh [workspace]/pack` failed only on missing
 `flock`, which is not present on this macOS host. The pass proceeded
 single-agent with a narrow write set.

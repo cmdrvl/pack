@@ -1,7 +1,7 @@
 # Agent Ergonomics Audit Workspace
 
 For tool: `pack`
-Target: `/Users/zac/Source/cmdrvl/pack`
+Target: `[workspace]/pack`
 
 This is a measurement workspace produced by the
 `agent-ergonomics-and-intuitiveness-maximization-for-cli-tools` skill.
@@ -21,7 +21,7 @@ This is a measurement workspace produced by the
 The skill preflight reported missing `flock` on macOS, so this pass proceeded
 single-agent. From the skill repo root, run:
 
-1. `bash scripts/preflight.sh /Users/zac/Source/cmdrvl/pack`
-2. `bash scripts/discover-cli.sh /Users/zac/Source/cmdrvl/pack`
-3. `bash scripts/validate_pass.sh /Users/zac/Source/cmdrvl/pack/agent_ergonomics_audit`
+1. `bash scripts/preflight.sh [workspace]/pack`
+2. `bash scripts/discover-cli.sh [workspace]/pack`
+3. `bash scripts/validate_pass.sh [workspace]/pack/agent_ergonomics_audit`
 4. Read `audit/HANDOFF.md`.
