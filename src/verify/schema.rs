@@ -323,7 +323,7 @@ fn validate_pack_v0(content: &[u8]) -> Result<(), String> {
 fn parse_json(content: &[u8]) -> Result<serde_json::Value, String> {
     let text =
         std::str::from_utf8(content).map_err(|_| "content is not valid UTF-8".to_string())?;
-    serde_json::from_str(text).map_err(|e| format!("invalid JSON: {e}"))
+    crate::exact_json::from_str(text).map_err(|e| format!("invalid JSON: {e}"))
 }
 
 fn check_version_field(value: &serde_json::Value, expected: &str) -> Result<(), String> {

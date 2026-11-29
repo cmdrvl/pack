@@ -334,6 +334,19 @@ Copy rule:
 - Files from materialized registry artifacts (for example `registry.json` and registry tables) → `registry`
 - Everything else → `other`
 
+Detection and schema validation read a JSON document whatever the size of its
+numbers: a number beyond the 64-bit float range does not make a report `other`
+or fail its schema check. Documents nested more deeply than 127 levels are not
+read.
+
+A rendered dossier prints each number it takes from a member exactly, from the
+member's own text, never through a 64-bit float: `rvl` contributions and shares
+in plain notation (no exponent, no trailing zeros), `airlock` boundary numbers
+in the notation of JSON output. A number beyond the exact bound of
+`cmdrvl_core::exact_decimal` (4096 bytes, 1024 significant digits, scale or
+exponent beyond 1024) is printed as written. A number written as a JSON string
+stays a string.
+
 `artifact_version` is populated when a recognized version field exists.
 Profile `schema_version` is not treated as `artifact_version`; profiles do not
 participate in pack's local JSON schema-validation path.

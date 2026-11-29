@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod detect;
+mod exact_json;
 pub mod refusal;
 pub mod render;
 pub mod schema;

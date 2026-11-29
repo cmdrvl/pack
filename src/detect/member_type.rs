@@ -70,7 +70,7 @@ pub fn detect_member_type(content: &[u8], path: &str) -> MemberTypeResult {
 
 /// Attempt to detect type from JSON content by looking for a `version` field.
 fn detect_from_json(text: &str) -> Option<MemberTypeResult> {
-    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    let value = crate::exact_json::from_str(text).ok()?;
     let version = value.get("version")?.as_str()?;
 
     match version {

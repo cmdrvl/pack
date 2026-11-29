@@ -14,6 +14,7 @@ use serde_json::Value;
 
 #[cfg(feature = "cli")]
 use crate::cli::RenderFormat as CliRenderFormat;
+use crate::exact_json::{self, Node};
 use crate::refusal::{RefusalCode, RefusalEnvelope};
 use crate::seal::manifest::{Manifest, Member};
 #[cfg(feature = "cli")]
@@ -72,8 +73,9 @@ struct RvlSummary {
 #[derive(Debug, Clone)]
 struct NumericContributor {
     rank: usize,
-    contribution: Option<f64>,
-    share: Option<f64>,
+    /// The report's own number, exactly, in plain notation.
+    contribution: Option<String>,
+    share: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -207,15 +209,21 @@ fn build_dossier_from_members(
                 serde_json::json!({"path": member.path, "error": "member bytes were not supplied"}),
             ));
         };
-        let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
+        let Some((text, value)) = std::str::from_utf8(bytes)
+            .ok()
+            .and_then(|text| Some((text, exact_json::from_str(text).ok()?)))
+        else {
             continue;
         };
+        // `value` is for the document's shape and strings. Numbers that are printed come from
+        // the text, which `value` may have rounded.
+        let tree = || exact_json::parse(text);
 
         if value.get("version").and_then(Value::as_str) == Some("assess.v0") {
             assess.push(assess_summary(&member.path, &value));
         }
         if value.get("version").and_then(Value::as_str) == Some("rvl.v0") {
-            rvl.push(rvl_summary(&member.path, &value));
+            rvl.push(rvl_summary(&member.path, &value, tree().as_ref()));
         }
         if is_witness_artifact(&value, &member) {
             witnesses.push(witness_summary(&member.path, &member, &value));
@@ -229,7 +237,7 @@ fn build_dossier_from_members(
         if value.get("manifest_version").and_then(Value::as_str) == Some("airlock.v0")
             || (value.get("achieved_claim").is_some() && has_boundary_fields)
         {
-            airlock.push(airlock_summary(&member.path, &value));
+            airlock.push(airlock_summary(&member.path, &value, tree().as_ref()));
         }
     }
 
@@ -293,24 +301,26 @@ fn assess_summary(path: &str, value: &Value) -> AssessSummary {
     }
 }
 
-fn rvl_summary(path: &str, value: &Value) -> RvlSummary {
+fn rvl_summary(path: &str, value: &Value, tree: Option<&Node>) -> RvlSummary {
     let counts = value.get("counts").and_then(Value::as_object);
-    let contributors = value
-        .get("contributors")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .take(10)
-                .enumerate()
-                .map(|(index, item)| NumericContributor {
-                    rank: index + 1,
-                    contribution: item.get("contribution").and_then(Value::as_f64),
-                    share: item.get("share").and_then(Value::as_f64),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    // Only a JSON number is printed: a number written as a string stays unknown.
+    let number = |item: &Node, field: &str| match item.get(field) {
+        Some(Node::Number(token)) => Some(exact_json::plain_number(token)),
+        _ => None,
+    };
+    let contributors = match tree.and_then(|tree| tree.get("contributors")) {
+        Some(Node::Array(items)) => items
+            .iter()
+            .take(10)
+            .enumerate()
+            .map(|(index, item)| NumericContributor {
+                rank: index + 1,
+                contribution: number(item, "contribution"),
+                share: number(item, "share"),
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
 
     RvlSummary {
         path: path.to_string(),
@@ -388,7 +398,18 @@ fn lock_summary(member: &Member, value: &Value) -> LockSummary {
     }
 }
 
-fn airlock_summary(path: &str, value: &Value) -> AirlockSummary {
+/// A boundary declaration for [`boundary_value`], each of its numbers already written exactly.
+fn boundary_view(node: &Node) -> Value {
+    match node {
+        Node::Number(token) => Value::String(exact_json::json_number(token)),
+        Node::Array(items) => Value::Array(items.iter().map(boundary_view).collect()),
+        Node::Object(_) => Value::Object(Default::default()),
+        Node::Other(value) => value.clone(),
+    }
+}
+
+fn airlock_summary(path: &str, value: &Value, tree: Option<&Node>) -> AirlockSummary {
+    let declared = |key: &str| tree.and_then(|tree| tree.get(key)).map(boundary_view);
     AirlockSummary {
         path: path.to_string(),
         achieved_claim: first_string(value, &["achieved_claim", "claim"]),
@@ -396,11 +417,11 @@ fn airlock_summary(path: &str, value: &Value) -> AirlockSummary {
             .get("LOCAL_READS_CLEAN")
             .or_else(|| value.get("local_reads_clean"))
             .and_then(Value::as_bool),
-        bytes_crossed: boundary_value(value.get("bytes_crossed")),
+        bytes_crossed: boundary_value(declared("bytes_crossed").as_ref()),
         not_crossed: boundary_value(
-            value
-                .get("not_crossed")
-                .or_else(|| value.get("bytes_not_crossed")),
+            declared("not_crossed")
+                .or_else(|| declared("bytes_not_crossed"))
+                .as_ref(),
         ),
         signer: first_string(value, &["signer", "signed_by"]),
     }
@@ -547,8 +568,8 @@ fn render_rvl_markdown(output: &mut String, reports: &[RvlSummary]) {
                     output,
                     "  - rank {}: contribution `{}`, share `{}`",
                     contributor.rank,
-                    number_or_unknown(contributor.contribution),
-                    number_or_unknown(contributor.share)
+                    number_or_unknown(contributor.contribution.as_ref()),
+                    number_or_unknown(contributor.share.as_ref())
                 )
                 .unwrap();
             }
@@ -749,8 +770,8 @@ fn render_rvl_html(output: &mut String, reports: &[RvlSummary]) {
                     output,
                     "<li>rank {}: contribution <code>{}</code>, share <code>{}</code></li>",
                     contributor.rank,
-                    number_or_unknown(contributor.contribution),
-                    number_or_unknown(contributor.share)
+                    number_or_unknown(contributor.contribution.as_ref()),
+                    number_or_unknown(contributor.share.as_ref())
                 )
                 .unwrap();
             }

@@ -16,7 +16,7 @@ blake3 = "=1.8.2"
 clap = { version = "4", features = ["derive"], optional = true }
 # Pinned by exact rev. default-features = false: core's default turns on serde_json/float_roundtrip,
 # which would change how this crate parses floats.
-cmdrvl-core = { git = "https://github.com/cmdrvl/core", rev = "a3dad0b1af2eeb8036625b25f3d9ff94c3a1ef0e", default-features = false }
+cmdrvl-core = { git = "https://github.com/cmdrvl/core", rev = "b586ad301501142a663c9905ea243ba268047125", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
