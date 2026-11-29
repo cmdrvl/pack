@@ -90,6 +90,18 @@ jobs:
         run: |
           echo "Integration tests failed. Run locally with: cargo test --tests -- --test-threads=1"
 
+  wasm:
+    name: WASM library (no default features)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Check filesystem-free library
+        run: cargo check --lib --target wasm32-unknown-unknown --no-default-features
+
   smoke:
     name: CLI Smoke
     runs-on: ubuntu-latest
@@ -146,7 +158,7 @@ jobs:
     name: CI Success
     runs-on: ubuntu-latest
     if: always()
-    needs: [fmt, clippy, unit-test, integration, smoke]
+    needs: [fmt, clippy, unit-test, integration, wasm, smoke]
     steps:
       - name: Check all required lanes
         run: |
@@ -154,12 +166,14 @@ jobs:
           echo "clippy:      ${{ needs.clippy.result }}"
           echo "unit-test:   ${{ needs.unit-test.result }}"
           echo "integration: ${{ needs.integration.result }}"
+          echo "wasm:        ${{ needs.wasm.result }}"
           echo "smoke:       ${{ needs.smoke.result }}"
 
           if [ "${{ needs.fmt.result }}" != "success" ] || \
              [ "${{ needs.clippy.result }}" != "success" ] || \
              [ "${{ needs.unit-test.result }}" != "success" ] || \
              [ "${{ needs.integration.result }}" != "success" ] || \
+             [ "${{ needs.wasm.result }}" != "success" ] || \
              [ "${{ needs.smoke.result }}" != "success" ]; then
             echo "One or more required CI lanes failed."
             exit 1
