@@ -101,6 +101,7 @@ Upstream tools produce individual artifacts (lockfiles, reports). `pack seal` co
 | Pin artifacts into a self-hashed lockfile | [`lock`](https://github.com/cmdrvl/lock) |
 | Check structural comparability of CSVs | [`shape`](https://github.com/cmdrvl/shape) |
 | Explain numeric changes between CSVs | [`rvl`](https://github.com/cmdrvl/rvl) |
+| Evaluate population coverage and statistical adequacy | [`coverage`](https://github.com/cmdrvl/coverage) |
 
 `lock` creates one pinned artifact. `pack seal` is the standalone bundling step that preserves the whole set.
 
