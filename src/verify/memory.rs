@@ -42,7 +42,13 @@ pub fn verify_manifest_bytes(
     member_bytes: &[(&str, &[u8])],
     expected_pack_id: Option<&str>,
 ) -> VerifyReport {
-    let manifest: Manifest = match serde_json::from_slice(manifest_bytes) {
+    let Ok(manifest_text) = std::str::from_utf8(manifest_bytes) else {
+        return VerifyReport::refusal(json!({
+            "code": "E_BAD_PACK",
+            "message": "Cannot read manifest.json: stream did not contain valid UTF-8"
+        }));
+    };
+    let manifest: Manifest = match serde_json::from_str(manifest_text) {
         Ok(manifest) => manifest,
         Err(error) => {
             return VerifyReport::refusal(json!({

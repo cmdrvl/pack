@@ -258,7 +258,7 @@ jobs:
 
             Verify build provenance:
             ```bash
-            gh attestation verify pack-*-*.tar.gz -R ${{ github.repository }}
+            gh attestation verify SHA256SUMS -R ${{ github.repository }}
             ```
           files: |
             artifacts/*.tar.gz

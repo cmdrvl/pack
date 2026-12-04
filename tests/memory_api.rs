@@ -225,6 +225,7 @@ fn loose_manifest_bytes_match_cli_with_and_without_pins() {
         ("extra", None, "INVALID"),
         ("missing", None, "INVALID"),
         ("malformed", None, "REFUSAL"),
+        ("invalid UTF-8", None, "REFUSAL"),
     ] {
         let mut entries = base.clone();
         match case {
@@ -235,6 +236,7 @@ fn loose_manifest_bytes_match_cli_with_and_without_pins() {
             }),
             "missing" => entries.retain(|entry| entry.path != "nov.lock.json"),
             "malformed" => replace_entry(&mut entries, "manifest.json", b"{".to_vec()),
+            "invalid UTF-8" => replace_entry(&mut entries, "manifest.json", vec![0xff]),
             _ => {}
         }
         let manifest = &entries
