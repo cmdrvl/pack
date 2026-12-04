@@ -7,6 +7,14 @@ pub fn operator_json() -> Value {
     serde_json::from_str(OPERATOR_JSON).expect("operator.json must be valid JSON")
 }
 
+pub(crate) fn print_operator_json() {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&operator_json())
+            .expect("operator json serialization cannot fail")
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -47,11 +47,7 @@ pub fn run() -> u8 {
 
     // --describe short-circuits before input validation.
     if cli.describe {
-        let op = operator::operator_json();
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&op).expect("operator json serialization cannot fail")
-        );
+        operator::print_operator_json();
         return ExitCode::Success.into();
     }
 

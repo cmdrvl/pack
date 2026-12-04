@@ -31,7 +31,7 @@ pub fn dispatch(
 /// `--describe` exactly.
 pub fn dispatch_capabilities(json_mode: bool) -> u8 {
     if json_mode {
-        print_operator_json();
+        crate::operator::print_operator_json();
     } else {
         println!("pack capabilities");
         println!("operator contract: pack --describe");
@@ -336,10 +336,6 @@ fn exit_for_report(report: &Value) -> u8 {
     } else {
         ExitCode::Invalid.into()
     }
-}
-
-fn print_operator_json() {
-    println!("{}", json_string(&operator_contract()));
 }
 
 fn json_string(value: &Value) -> String {

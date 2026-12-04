@@ -107,6 +107,7 @@ fn top_level_capabilities_matches_describe() {
     let describe_json: Value = serde_json::from_slice(&describe.stdout).unwrap();
     let capabilities_json: Value = serde_json::from_slice(&capabilities.stdout).unwrap();
     assert_eq!(describe_json, capabilities_json);
+    assert_eq!(describe.stdout, capabilities.stdout);
 }
 
 #[test]
