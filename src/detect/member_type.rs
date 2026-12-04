@@ -75,9 +75,14 @@ fn detect_from_json(text: &str) -> Option<MemberTypeResult> {
 
     match version {
         "lock.v0" => Some(MemberTypeResult::new("lockfile", Some("lock.v0"))),
-        "rvl.v0" | "shape.v0" | "verify.v0" | "verify.report.v1" | "compare.v0" => {
-            Some(MemberTypeResult::new("report", Some(version)))
-        }
+        "rvl.v0"
+        | "shape.v0"
+        | "verify.v0"
+        | "verify.report.v1"
+        | "compare.v0"
+        | "twinning.twin-pair-proof.v0"
+        | "twinning.v0"
+        | "twinning.snowflake-report.v0" => Some(MemberTypeResult::new("report", Some(version))),
         "canon.v0" | "assess.v0" => Some(MemberTypeResult::new("artifact", Some(version))),
         "verify.rules.v0" | "verify.constraint.v1" => {
             Some(MemberTypeResult::new("rules", Some(version)))

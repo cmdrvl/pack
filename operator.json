@@ -13,6 +13,7 @@
       "pack seal <ARTIFACT>... --out <DIR>",
       "pack verify <PACK_DIR> --json",
       "pack render <PACK_DIR> --format <html|md> --out <FILE>",
+      "pack brief <PACK_DIR>",
       "pack capabilities --json",
       "pack doctor --json"
     ],
@@ -60,6 +61,21 @@
       ]
     },
     { "name": "render", "description": "Render a verified pack as a self-contained HTML or Markdown audit dossier", "status": "implemented", "read_only": false },
+    {
+      "name": "brief",
+      "description": "Summarize a verified pack as Markdown or structured JSON",
+      "status": "implemented",
+      "read_only": false,
+      "options": [
+        { "name": "out", "flag": "--out", "type": "path" },
+        { "name": "expect-id", "flag": "--expect-id", "type": "pack_id" },
+        { "name": "max-rows", "flag": "--max-rows", "type": "integer", "default": 12 },
+        { "name": "training", "flag": "--training", "aliases": ["--strip-hashes"], "type": "boolean" },
+        { "name": "max-chars", "flag": "--max-chars", "type": "integer", "minimum": 256 },
+        { "name": "json", "flag": "--json", "type": "boolean" }
+      ],
+      "witness": "not_recorded"
+    },
     { "name": "inspect", "description": "Read pack metadata without verifying integrity", "status": "implemented", "witness": "not_recorded" },
     { "name": "diff", "description": "Deterministically diff two packs", "status": "implemented" },
     { "name": "archive", "description": "Export or import deterministic tar wrappers", "status": "implemented", "witness": "not_recorded" },
@@ -77,7 +93,7 @@
     }
   ],
   "exit_codes": {
-    "0": { "meaning": "successful seal, valid verify, no-change diff, or healthy doctor", "domain": "positive" },
+    "0": { "meaning": "successful seal, valid verify, verified brief, no-change diff, or healthy doctor", "domain": "positive" },
     "1": { "meaning": "invalid verify, changed diff, or unhealthy doctor", "domain": "negative" },
     "2": { "meaning": "refusal or command-line error", "domain": "error" }
   },
@@ -93,7 +109,7 @@
     { "name": "TERM", "description": "Terminal capability hint" },
     { "name": "SOURCE_DATE_EPOCH", "description": "Deterministic seal creation timestamp" }
   ],
-  "formats": ["pack.v0 JSON", "pack.v0 directory", "operator.v1 JSON", "cmdrvl.doctor.v1 JSON"],
+  "formats": ["pack.v0 JSON", "pack.v0 directory", "pack.brief.v0 JSON", "operator.v1 JSON", "cmdrvl.doctor.v1 JSON"],
   "side_effects": {
     "reads_files": true,
     "writes_files": true,

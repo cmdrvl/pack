@@ -74,6 +74,7 @@ emit-receipt`) and is not part of the pack binary.
 
 - `seal`: directory artifact
 - `verify` / `inspect` / `diff`: report output (human default, `--json` optional)
+- `brief`: verified Markdown or typed JSON with optional new file output
 - `archive`: status output (deterministic file wrapper)
 - `--robot-triage` / `capabilities --json` / `robot-docs guide`: read-only agent discovery surfaces
 
@@ -87,7 +88,7 @@ pack <COMMAND> [OPTIONS]
 
 ### Commands
 
-The list below is the current interface. `seal`, `verify`, `inspect`, `diff`,
+The list below is the current interface. `seal`, `verify`, `brief`, `inspect`, `diff`,
 `archive`, and `witness` are implemented. Receipt registration and resolution
 are not pack subcommands — they live in cmdrvl-cli as
 `cmdrvl context pack emit-receipt` and `cmdrvl context pack pull-receipt`. The
@@ -98,6 +99,7 @@ for standalone consumers who never touch the CMD+RVL operating environment.
 Commands:
   seal <ARTIFACT>...     Seal artifacts into an evidence pack directory
   verify <PACK_DIR>      Verify pack integrity (members + pack_id)
+  brief <PACK_DIR>       Summarize a verified pack for agents or training
   inspect <PACK_DIR>     Inspect pack metadata without verifying integrity
   diff <A> <B>           Deterministically diff two packs
   archive <export|import>  Export/import deterministic archive wrappers
@@ -366,6 +368,40 @@ Profile identity enrichment is additive:
   binds transitively into `profile_sha256`.
 
 ---
+
+## `brief` contract
+
+```text
+pack brief <PACK_DIR> [--expect-id <PACK_ID>] [--max-rows <N>]
+                     [--training|--strip-hashes] [--max-chars <N>] [--json] [--out <FILE>]
+```
+
+The CLI checks directory integrity before extraction and checks the loaded
+manifest and member bytes again before summarizing them. The filesystem-free
+entry points verify the complete member set directly. Output orders members by
+path, verdicts by tool and path, and structured details by key. It displays exact
+report numbers and omits sections without evidence. Report assertions remain
+assertions from the sealed members.
+
+The default CSV row limit is 12. A longer series shows its first row and up to
+five final rows within the limit, with an omission count. Zero requests schema
+and count information without table previews. Tables over 12 columns show
+schema and count information. With a primary series present, chart shadow
+tables and large entity rosters are available through the agent inventory.
+
+Agent Markdown includes the pinned evidence identity and member inventory.
+Training Markdown keeps the domain content and strips provenance hashes,
+internal storage locations, and member-path labels. `--json` emits
+`pack.brief.v0` with the Markdown, verification status, mode, manifest ID and
+creation time, title, summary, typed verdict and table arrays, and the
+truncation flag. Agent JSON also includes the member inventory. The minimum
+Markdown limit is 256 Unicode characters, including the truncation marker.
+
+Exit `0` indicates a verified brief. On `--out`, the CLI publishes a new file
+outside the evidence directory and prints `BRIEFED <pack_id>`. Exit `2` covers
+usage errors, pack verification failures (`E_BAD_PACK`), and output or I/O
+failures (`E_IO`). No witness record is appended. `pack render` remains the
+forensic dossier with the member hash table and explicit audit slots.
 
 ## `verify` contract
 

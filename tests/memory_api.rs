@@ -5,7 +5,10 @@ use pack::render::{render_in_memory, RenderFormat};
 use pack::seal::command::execute_seal;
 use pack::seal::manifest::Manifest;
 use pack::seal::seal_to_tar_bytes;
-use pack::verify::{execute_verify, verify_tar_bytes, VerifyOutcome};
+use pack::verify::{
+    execute_verify, verify_manifest_bytes, verify_manifest_members,
+    verify_manifest_members_expecting, verify_tar_bytes, VerifyOutcome,
+};
 use serde_json::{json, Value};
 
 fn members() -> Vec<(&'static str, &'static [u8])> {
@@ -204,6 +207,113 @@ fn set_manifest(entries: &mut [TestTarEntry], manifest: Value) {
         "manifest.json",
         serde_json::to_vec(&manifest).unwrap(),
     );
+}
+
+#[test]
+fn loose_manifest_bytes_match_cli_with_and_without_pins() {
+    let base = base_tar_entries();
+    let pack_id = manifest_bytes(&base)["pack_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let other_id = format!("sha256:{}", "0".repeat(64));
+    for (case, pin, outcome) in [
+        ("valid", None, "OK"),
+        ("valid", Some(pack_id.as_str()), "OK"),
+        ("valid", Some(other_id.as_str()), "INVALID"),
+        ("tamper", None, "INVALID"),
+        ("extra", None, "INVALID"),
+        ("missing", None, "INVALID"),
+        ("malformed", None, "REFUSAL"),
+    ] {
+        let mut entries = base.clone();
+        match case {
+            "tamper" => replace_entry(&mut entries, "nov.lock.json", b"tampered".to_vec()),
+            "extra" => entries.push(TestTarEntry {
+                path: "extra.txt".into(),
+                bytes: Vec::new(),
+            }),
+            "missing" => entries.retain(|entry| entry.path != "nov.lock.json"),
+            "malformed" => replace_entry(&mut entries, "manifest.json", b"{".to_vec()),
+            _ => {}
+        }
+        let manifest = &entries
+            .iter()
+            .find(|entry| entry.path == "manifest.json")
+            .unwrap()
+            .bytes;
+        let members: Vec<_> = entries
+            .iter()
+            .filter(|entry| entry.path != "manifest.json")
+            .map(|entry| (entry.path.as_str(), entry.bytes.as_slice()))
+            .collect();
+        let report = verify_manifest_bytes(manifest, &members, pin);
+        assert_eq!(report.outcome.to_string(), outcome);
+        let dir = write_pack_dir(&entries);
+        let mut cli = Command::new(env!("CARGO_BIN_EXE_pack"));
+        cli.arg("verify")
+            .arg(dir.path())
+            .args(["--json", "--no-witness"]);
+        if let Some(pin) = pin {
+            cli.args(["--expect-id", pin]);
+        }
+        let output = cli.output().unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(match outcome {
+                "OK" => 0,
+                "INVALID" => 1,
+                _ => 2,
+            })
+        );
+        assert_eq!(
+            std::str::from_utf8(&output.stdout).unwrap().trim_end(),
+            report.to_json()
+        );
+        if let Ok(parsed) = serde_json::from_slice::<Manifest>(manifest) {
+            assert_eq!(
+                report.to_json(),
+                verify_manifest_members_expecting(&parsed, &members, pin).to_json()
+            );
+            if pin.is_none() {
+                assert_eq!(
+                    report.to_json(),
+                    verify_manifest_members(&parsed, &members).to_json()
+                );
+            }
+            assert_eq!(
+                verify_manifest_members_expecting(&parsed, &members, Some("broken")).outcome,
+                VerifyOutcome::REFUSAL
+            );
+        }
+    }
+}
+
+#[test]
+fn duplicate_loose_member_findings_do_not_depend_on_input_order() {
+    let entries = base_tar_entries();
+    let manifest = &entries
+        .iter()
+        .find(|entry| entry.path == "manifest.json")
+        .unwrap()
+        .bytes;
+    let mut members = members();
+    members.extend([
+        ("nov.lock.json", b"substituted".as_slice()),
+        ("z", b"".as_slice()),
+        ("a", b"".as_slice()),
+    ]);
+    let report = verify_manifest_bytes(manifest, &members, None);
+    members.reverse();
+    assert_eq!(
+        report.to_json(),
+        verify_manifest_bytes(manifest, &members, None).to_json()
+    );
+    assert_eq!(report.outcome, VerifyOutcome::INVALID);
+    assert!(report
+        .invalid
+        .iter()
+        .any(|finding| finding.code == "DUPLICATE_MEMBER_PATH"));
 }
 
 #[test]

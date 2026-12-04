@@ -234,8 +234,8 @@ fn check_artifact_command_contract() -> Value {
     check(
         "artifact_command_contract",
         "ok",
-        "Doctor commands are outside seal, verify, inspect, diff, and archive paths.",
-        json!({"seal": false, "verify": false, "inspect": false, "diff": false, "archive": false, "witness_append": false}),
+        "Doctor commands are outside seal, verify, brief, inspect, diff, and archive paths.",
+        json!({"seal": false, "verify": false, "brief": false, "inspect": false, "diff": false, "archive": false, "witness_append": false}),
     )
 }
 
@@ -315,6 +315,7 @@ fn robot_docs(action: Option<&RobotDocsAction>) -> String {
         "Use `pack doctor --json` for health, `pack doctor capabilities --json` for the embedded contract, and `pack doctor triage --json` for next actions.",
         "Legacy aliases remain supported: `pack doctor health --json` and `pack doctor --robot-triage`.",
         "Use `pack seal ... --out <DIR>`; `--output` remains a compatibility alias.",
+        "Use pack brief <PACK_DIR> --json for agent drill-down or pack brief <PACK_DIR> --training for distillation text.",
         "NO_COLOR=1 and non-TTY output are ANSI-free.",
         "Repair policy: `pack doctor --fix` is unavailable and exits 2 without stdout.",
     ]

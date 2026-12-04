@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 #[cfg(feature = "cli")]
 use std::fs;
 #[cfg(feature = "cli")]
@@ -95,7 +96,7 @@ pub fn validate_schemas(
 /// path.
 pub(crate) fn validate_schemas_bytes(
     members: &[Member],
-    member_bytes: &[(&str, &[u8])],
+    member_bytes: &BTreeMap<&str, Option<&[u8]>>,
 ) -> (SchemaOutcome, Vec<InvalidFinding>) {
     let mut findings = Vec::new();
     let mut checked = 0u32;
@@ -111,7 +112,7 @@ pub(crate) fn validate_schemas_bytes(
             continue;
         };
         checked += 1;
-        let Some((_, content)) = member_bytes.iter().find(|(path, _)| *path == member.path) else {
+        let Some(Some(content)) = member_bytes.get(member.path.as_str()) else {
             continue;
         };
         if let Err(reason) = validator(content) {
@@ -141,12 +142,42 @@ fn schema_for_version(version: &str) -> Option<Validator> {
         "lock.v0" => Some(validate_lock_v0),
         "rvl.v0" | "shape.v0" | "verify.v0" | "compare.v0" => Some(validate_report_v0),
         "verify.report.v1" => Some(validate_verify_report_v1),
+        "twinning.twin-pair-proof.v0" => Some(validate_twin_pair_proof),
+        "twinning.v0" => Some(validate_twinning_report),
+        "twinning.snowflake-report.v0" => Some(validate_twinning_snowflake_report),
         "canon.v0" | "assess.v0" => Some(validate_artifact_v0),
         "verify.rules.v0" => Some(validate_rules_v0),
         "verify.constraint.v1" => Some(validate_verify_constraint_v1),
         "pack.v0" => Some(validate_pack_v0),
         _ => None,
     }
+}
+
+fn validate_twin_pair_proof(content: &[u8]) -> Result<(), String> {
+    let value = parse_json(content)?;
+    check_version_field(&value, "twinning.twin-pair-proof.v0")?;
+    check_nonempty_string_field(&value, "proof_id")?;
+    check_enum_field(&value, "outcome", &["PASS", "FAIL"])?;
+    require_array_field(&value, "endpoints")?;
+    require_array_field(&value, "cases")?;
+    for case in value["cases"].as_array().expect("cases checked above") {
+        check_enum_field(case, "verdict", &["pass", "fail", "skip"])?;
+    }
+    Ok(())
+}
+
+fn validate_twinning_report(content: &[u8]) -> Result<(), String> {
+    let value = parse_json(content)?;
+    check_version_field(&value, "twinning.v0")?;
+    check_nonempty_string_field(&value, "outcome")
+}
+
+fn validate_twinning_snowflake_report(content: &[u8]) -> Result<(), String> {
+    let value = parse_json(content)?;
+    check_version_field(&value, "twinning.snowflake-report.v0")?;
+    check_nonempty_string_field(&value, "outcome")?;
+    require_object_field(&value, "catalog")?;
+    require_object_field(&value, "session")
 }
 
 /// Return true when a member artifact version has a local schema validator.

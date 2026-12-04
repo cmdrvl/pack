@@ -42,6 +42,7 @@ struct Dossier {
     witnesses: Vec<WitnessSummary>,
     lock_inputs: Vec<LockSummary>,
     airlock: Vec<AirlockSummary>,
+    twinning: Vec<TwinningSummary>,
 }
 
 #[derive(Debug, Clone)]
@@ -103,6 +104,14 @@ struct AirlockSummary {
     bytes_crossed: Option<String>,
     not_crossed: Option<String>,
     signer: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct TwinningSummary {
+    path: String,
+    id: Option<String>,
+    outcome: String,
+    cases: Option<[usize; 3]>,
 }
 
 /// Verify a pack and write a deterministic HTML or Markdown dossier.
@@ -191,6 +200,7 @@ fn build_dossier_from_members(
     let mut witnesses = Vec::new();
     let mut lock_inputs = Vec::new();
     let mut airlock = Vec::new();
+    let mut twinning = Vec::new();
 
     let mut declared = manifest.members.clone();
     declared.sort_by(|left, right| left.path.cmp(&right.path));
@@ -234,10 +244,32 @@ fn build_dossier_from_members(
         let has_boundary_fields = value.get("boundary_mode").is_some()
             || value.get("LOCAL_READS_CLEAN").is_some()
             || value.get("local_reads_clean").is_some();
-        if value.get("manifest_version").and_then(Value::as_str) == Some("airlock.v0")
-            || (value.get("achieved_claim").is_some() && has_boundary_fields)
+        if matches!(
+            value.get("manifest_version").and_then(Value::as_str),
+            Some("airlock.v0" | "airlock.v0.2" | "airlock.v0.3" | "airlock.v0.4")
+        ) || (value.get("achieved_claim").is_some() && has_boundary_fields)
         {
             airlock.push(airlock_summary(&member.path, &value, tree().as_ref()));
+        }
+        if matches!(
+            value.get("version").and_then(Value::as_str),
+            Some("twinning.twin-pair-proof.v0" | "twinning.v0" | "twinning.snowflake-report.v0")
+        ) {
+            if let Some(outcome) = first_string(&value, &["outcome", "verdict"]) {
+                let cases = value.get("cases").and_then(Value::as_array).map(|cases| {
+                    tally_twin_cases(
+                        cases
+                            .iter()
+                            .filter_map(|case| case.get("verdict")?.as_str()),
+                    )
+                });
+                twinning.push(TwinningSummary {
+                    path: member.path,
+                    id: first_string(&value, &["proof_id"]),
+                    outcome,
+                    cases,
+                });
+            }
         }
     }
 
@@ -249,6 +281,7 @@ fn build_dossier_from_members(
         witnesses,
         lock_inputs,
         airlock,
+        twinning,
     })
 }
 
@@ -410,6 +443,17 @@ fn boundary_view(node: &Node) -> Value {
 
 fn airlock_summary(path: &str, value: &Value, tree: Option<&Node>) -> AirlockSummary {
     let declared = |key: &str| tree.and_then(|tree| tree.get(key)).map(boundary_view);
+    let counted = matches!(
+        value.get("manifest_version").and_then(Value::as_str),
+        Some("airlock.v0.3" | "airlock.v0.4")
+    )
+    .then(|| {
+        value
+            .get("not_crossed")
+            .and_then(Value::as_array)
+            .map(|items| field_count(items.len()))
+    })
+    .flatten();
     AirlockSummary {
         path: path.to_string(),
         achieved_claim: first_string(value, &["achieved_claim", "claim"]),
@@ -418,12 +462,60 @@ fn airlock_summary(path: &str, value: &Value, tree: Option<&Node>) -> AirlockSum
             .or_else(|| value.get("local_reads_clean"))
             .and_then(Value::as_bool),
         bytes_crossed: boundary_value(declared("bytes_crossed").as_ref()),
-        not_crossed: boundary_value(
-            declared("not_crossed")
-                .or_else(|| declared("bytes_not_crossed"))
-                .as_ref(),
-        ),
-        signer: first_string(value, &["signer", "signed_by"]),
+        not_crossed: counted.or_else(|| {
+            boundary_value(
+                declared("not_crossed")
+                    .or_else(|| declared("bytes_not_crossed"))
+                    .as_ref(),
+            )
+        }),
+        signer: first_string(value, &["signer", "signed_by"]).or_else(|| {
+            let signature = value.get("signature")?;
+            let Some("ed25519") = signature.get("algorithm").and_then(Value::as_str) else {
+                return None;
+            };
+            let fingerprint = signature.get("public_key_fingerprint")?.as_str()?;
+            let digest = fingerprint.strip_prefix("blake3:")?;
+            (digest.len() == 64
+                && digest
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
+            .then(|| format!("ed25519 {fingerprint}"))
+        }),
+    }
+}
+
+pub(crate) fn field_count(count: usize) -> String {
+    format!("{count} field{}", if count == 1 { "" } else { "s" })
+}
+
+pub(crate) fn tally_twin_cases<'a>(cases: impl Iterator<Item = &'a str>) -> [usize; 3] {
+    let mut counts = [0; 3];
+    for verdict in cases {
+        let index = match verdict {
+            "pass" | "PASS" => 0,
+            "fail" | "FAIL" => 1,
+            "skip" | "SKIP" => 2,
+            _ => continue,
+        };
+        counts[index] += 1;
+    }
+    counts
+}
+
+impl TwinningSummary {
+    fn line(&self) -> String {
+        let mut line = format!("{} — {}", self.path, self.outcome);
+        if let Some(id) = &self.id {
+            let _ = write!(line, ", proof {id}");
+        }
+        if let Some([passed, failed, skipped]) = self.cases {
+            let _ = write!(
+                line,
+                ", {passed} passed, {failed} failed, {skipped} skipped"
+            );
+        }
+        line
     }
 }
 
@@ -514,6 +606,12 @@ fn render_markdown(dossier: &Dossier) -> String {
     render_witness_markdown(&mut output, &dossier.witnesses);
     render_lock_markdown(&mut output, &dossier.lock_inputs);
     render_airlock_markdown(&mut output, &dossier.airlock);
+    if !dossier.twinning.is_empty() {
+        output.push_str("\n## Twinning reports\n\n");
+        for report in &dossier.twinning {
+            let _ = writeln!(output, "- {}", crate::brief::markdown_text(&report.line()));
+        }
+    }
     output
 }
 
@@ -715,6 +813,13 @@ fn render_html(dossier: &Dossier) -> String {
     render_witness_html(&mut output, &dossier.witnesses);
     render_lock_html(&mut output, &dossier.lock_inputs);
     render_airlock_html(&mut output, &dossier.airlock);
+    if !dossier.twinning.is_empty() {
+        output.push_str("<h2>Twinning reports</h2><ul>");
+        for report in &dossier.twinning {
+            let _ = write!(output, "<li>{}</li>", html_text(&report.line()));
+        }
+        output.push_str("</ul>");
+    }
     output.push_str("</body></html>\n");
     output
 }

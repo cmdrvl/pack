@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod brief;
 pub mod detect;
 mod exact_json;
 pub mod refusal;
@@ -198,6 +199,50 @@ pub fn run() -> u8 {
             }
             println!("{output}");
             exit_code
+        }
+        Command::Brief {
+            pack_dir,
+            out,
+            expect_id,
+            max_rows,
+            max_chars,
+            training,
+            json,
+        } => {
+            let options = brief::BriefOptions {
+                mode: if training {
+                    brief::BriefMode::Training
+                } else {
+                    brief::BriefMode::Agent
+                },
+                max_rows,
+                max_chars,
+            };
+            let result = brief::execute_brief(&pack_dir, expect_id.as_deref(), &options).and_then(
+                |report| {
+                    let output = if json {
+                        let json =
+                            serde_json::to_string_pretty(&report).expect("brief report serializes");
+                        format!("{json}\n")
+                    } else {
+                        report.markdown
+                    };
+                    if let Some(path) = out {
+                        brief::write_brief(&pack_dir, &path, output.as_bytes())?;
+                        println!("BRIEFED {}", report.pack_id);
+                    } else {
+                        print!("{output}");
+                    }
+                    Ok(())
+                },
+            );
+            match result {
+                Ok(()) => ExitCode::Success.into(),
+                Err(envelope) => {
+                    println!("{}", envelope.to_json());
+                    ExitCode::Refusal.into()
+                }
+            }
         }
         Command::Render {
             pack_dir,

@@ -6,7 +6,7 @@ use std::path::PathBuf;
     name = "pack",
     about = "Seal lockfiles, reports, rules, and registry artifacts into one immutable, self-verifiable evidence pack.",
     version,
-    override_usage = "pack [OPTIONS] <COMMAND>\n       pack --robot-triage\n       pack capabilities --json\n       pack robot-docs guide\n       pack seal <ARTIFACT>... [OPTIONS]\n       pack verify <PACK_DIR> [OPTIONS]\n       pack render <PACK_DIR> --format <html|md> --out <FILE>\n       pack inspect <PACK_DIR> [OPTIONS]\n       pack diff <A> <B> [OPTIONS]\n       pack archive <export|import> ...\n       pack witness <query|last|count> [OPTIONS]\n       pack doctor <health|capabilities|robot-docs> [OPTIONS]"
+    override_usage = "pack [OPTIONS] <COMMAND>\n       pack --robot-triage\n       pack capabilities --json\n       pack robot-docs guide\n       pack seal <ARTIFACT>... [OPTIONS]\n       pack verify <PACK_DIR> [OPTIONS]\n       pack brief <PACK_DIR> [OPTIONS]\n       pack render <PACK_DIR> --format <html|md> --out <FILE>\n       pack inspect <PACK_DIR> [OPTIONS]\n       pack diff <A> <B> [OPTIONS]\n       pack archive <export|import> ...\n       pack witness <query|last|count> [OPTIONS]\n       pack doctor <health|capabilities|robot-docs> [OPTIONS]"
 )]
 #[command(color = ColorChoice::Never)]
 pub struct Cli {
@@ -66,6 +66,36 @@ pub enum Command {
         expect_id: Option<String>,
 
         /// Output as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Summarize verified evidence for agents and training corpora.
+    Brief {
+        /// Path to the pack directory.
+        pack_dir: PathBuf,
+
+        /// Write to a new file outside the pack.
+        #[arg(long)]
+        out: Option<PathBuf>,
+
+        /// Require the recomputed pack ID to match a trusted ID.
+        #[arg(long, value_parser = parse_pack_id)]
+        expect_id: Option<String>,
+
+        /// Maximum data rows per table. Zero disables row previews.
+        #[arg(long, default_value_t = crate::brief::BriefOptions::default().max_rows)]
+        max_rows: usize,
+
+        /// Limit the Markdown to this many Unicode characters (minimum 256).
+        #[arg(long, value_parser = parse_brief_limit)]
+        max_chars: Option<usize>,
+
+        /// Omit artifact paths, hashes, and the drill-down inventory from training text.
+        #[arg(long, visible_alias = "strip-hashes")]
+        training: bool,
+
+        /// Emit the structured pack.brief.v0 JSON report.
         #[arg(long)]
         json: bool,
     },
@@ -150,17 +180,16 @@ pub enum Command {
 /// Accept exactly the form `pack seal` writes. Nothing is trimmed or case-folded, so a mistyped
 /// pin is a usage error instead of a different comparison.
 fn parse_pack_id(value: &str) -> Result<String, String> {
-    let well_formed = value.strip_prefix("sha256:").is_some_and(|digest| {
-        digest.len() == 64
-            && digest
-                .bytes()
-                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    });
-    if well_formed {
-        Ok(value.to_string())
-    } else {
-        Err("expected sha256: followed by 64 lowercase hex characters".to_string())
-    }
+    crate::verify::validate_pack_id(value)?;
+    Ok(value.to_string())
+}
+
+fn parse_brief_limit(value: &str) -> Result<usize, String> {
+    value
+        .parse::<usize>()
+        .ok()
+        .filter(|size| *size >= 256)
+        .ok_or_else(|| "expected an integer of at least 256".into())
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]

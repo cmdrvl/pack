@@ -205,6 +205,7 @@ cargo build --release
 ```bash
 pack seal <ARTIFACT>... [OPTIONS]
 pack verify <PACK_DIR> [OPTIONS]
+pack brief <PACK_DIR> [OPTIONS]
 pack inspect <PACK_DIR> [OPTIONS]
 pack diff <A> <B> [OPTIONS]
 pack archive export <PACK_DIR> --out <FILE>
@@ -292,6 +293,46 @@ parsed. It covers only the id comparison: read `outcome` or the exit code for th
 pinned verify carries the pin in `params.expect_id`. As with every `verify`, the input is a pack
 directory; import an archive first with `pack archive import`. A build of `pack` without this flag
 rejects it (exit `2`) instead of ignoring it.
+
+### brief
+
+Verify a pack and summarize the evidence as Markdown. The brief includes available
+dataset summaries, lineage, receipt counts, report verdicts, and bounded CSV
+previews. Agent mode includes a member inventory for drill-down. Figures are
+read as written in the sealed members.
+
+```bash
+pack brief evidence/2025-12/
+pack brief evidence/2025-12/ --json --expect-id "$PINNED_PACK_ID"
+pack brief evidence/2025-12/ --training --max-chars 2000 --out brief.md
+```
+
+| Flag | Behavior |
+|------|----------|
+| `--expect-id <PACK_ID>` | Require the recomputed ID to match a trusted ID |
+| `--max-rows <N>` | Bound inline data rows per table (default 12, zero disables previews) |
+| `--max-chars <N>` | Limit Markdown to N Unicode characters including the truncation marker (minimum 256) |
+| `--training` | Omit the pack ID, member path labels, and drill-down inventory from the Markdown and filter provenance hashes and storage locations. Alias `--strip-hashes`. |
+| `--json` | Emit a typed `pack.brief.v0` report with the Markdown, tables, and verdicts. Both modes retain the top-level JSON pack ID for deduplication. |
+| `--out <FILE>` | Write a new file outside the pack and print `BRIEFED <pack_id>`. The default is stdout. |
+
+Exit `0` means the pack verified and the brief was produced. Exit `2` indicates a
+usage error or refusal. Verification failures produce a structured refusal with
+the underlying verification report. Briefs do not append witness records.
+
+Use `pack render` for a forensic dossier with the full member hash table and
+explicit audit slots. Use `pack brief` for data tables, source attribution,
+lineage, and the verdicts present in the pack.
+
+### In-memory verification and briefs
+
+With `default-features = false`, Rust and WASM callers can pass the bytes of
+`manifest.json` and the complete set of `(relative_path, bytes)` member pairs to
+`pack::verify::verify_manifest_bytes`. An optional pinned ID uses the same syntax
+as `--expect-id`. With a parsed `Manifest`, use `verify_manifest_members` or
+`verify_manifest_members_expecting`. `pack::brief::brief_in_memory` and
+`brief_report_in_memory` accept a parsed manifest and the complete member set
+and produce the same Markdown or typed report as the CLI.
 
 ### inspect
 

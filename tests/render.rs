@@ -90,6 +90,87 @@ fn current_verify_lock_pack() -> (TempDir, std::path::PathBuf) {
 }
 
 #[test]
+fn dossier_summarizes_airlock_boundary_and_twinning_proof() {
+    let temp = tempfile::tempdir().unwrap();
+    let airlock = temp.path().join("airlock.json");
+    let twin = temp.path().join("twin.json");
+    let fingerprint = format!("blake3:{}", "a".repeat(64));
+    std::fs::write(&airlock, serde_json::json!({
+        "manifest_version":"airlock.v0.3", "achieved_claim":"RAW_DOCUMENT_ABSENT",
+        "bytes_crossed":196, "not_crossed":[{"path":"PRIVATE_PATH"},{"path":"PRIVATE_PATH_2"}],
+        "signature":{"algorithm":"ed25519","public_key_fingerprint":fingerprint,"value":"PRIVATE_SIGNATURE"}
+    }).to_string()).unwrap();
+    std::fs::write(&twin, r#"{
+        "version":"twinning.twin-pair-proof.v0","proof_id":"test-proof","outcome":"FAIL",
+        "endpoints":[], "cases":[{"verdict":"pass"},{"verdict":"fail","left":{"result":"PRIVATE_RESULT"}},{"verdict":"skip"}]
+    }"#).unwrap();
+    let directory = temp.path().join("pack");
+    let sealed = pack_cmd()
+        .args(["seal", "--no-witness"])
+        .args([&airlock, &twin])
+        .arg("--out")
+        .arg(&directory)
+        .output()
+        .unwrap();
+    assert!(
+        sealed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&sealed.stderr)
+    );
+    let manifest: Value =
+        serde_json::from_slice(&std::fs::read(directory.join("manifest.json")).unwrap()).unwrap();
+    let member = manifest["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|member| member["path"] == "twin.json")
+        .unwrap();
+    assert_eq!(member["type"], "report");
+    assert_eq!(member["artifact_version"], "twinning.twin-pair-proof.v0");
+
+    for format in ["md", "html"] {
+        let output = temp.path().join(format!("dossier.{format}"));
+        let rendered = pack_cmd()
+            .arg("render")
+            .arg(&directory)
+            .args(["--format", format, "--out"])
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert!(
+            rendered.status.success(),
+            "{}",
+            String::from_utf8_lossy(&rendered.stdout)
+        );
+        let dossier = std::fs::read_to_string(output).unwrap();
+        assert!(dossier.contains("2 fields"));
+        assert!(dossier.contains(&format!("ed25519 {fingerprint}")));
+        assert!(dossier.contains("FAIL, proof test-proof, 1 passed, 1 failed, 1 skipped"));
+        assert!(!dossier.contains("PRIVATE_"));
+    }
+
+    let bad = temp.path().join("malformed-pack");
+    std::fs::write(&twin, r#"{"version":"twinning.twin-pair-proof.v0","proof_id":"test-proof","outcome":"FAIL","endpoints":[],"cases":[{"verdict":7}]}"#).unwrap();
+    assert!(pack_cmd()
+        .args(["seal", "--no-witness"])
+        .arg(&twin)
+        .arg("--out")
+        .arg(&bad)
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let verified = pack_cmd()
+        .args(["verify", "--json", "--no-witness"])
+        .arg(bad)
+        .output()
+        .unwrap();
+    assert_eq!(verified.status.code(), Some(1));
+    let report: Value = serde_json::from_slice(&verified.stdout).unwrap();
+    assert_eq!(report["invalid"][0]["code"], "SCHEMA_VIOLATION");
+}
+
+#[test]
 fn golden_html_and_markdown_are_self_contained_and_redacted() {
     let (_tmp, pack_dir) = full_pack();
     let html_one = pack_dir.parent().unwrap().join("audit-one.html");

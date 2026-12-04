@@ -58,6 +58,24 @@ pub struct InvalidFinding {
     pub actual: Option<String>,
 }
 
+pub(super) fn check_expected_id(
+    checks: &mut VerifyChecks,
+    findings: &mut Vec<InvalidFinding>,
+    expected: &str,
+    recomputed: &str,
+) {
+    let matches = recomputed == expected;
+    checks.expected_id = Some(matches);
+    if !matches {
+        findings.push(InvalidFinding {
+            code: "EXPECTED_ID_MISMATCH".to_string(),
+            path: None,
+            expected: Some(expected.to_string()),
+            actual: Some(recomputed.to_string()),
+        });
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VerifyReport {
     pub version: String,

@@ -6,7 +6,7 @@ use serde_json::json;
 use crate::seal::manifest::Manifest;
 
 use super::checks::run_checks;
-use super::report::{InvalidFinding, VerifyOutcome, VerifyReport};
+use super::report::{check_expected_id, VerifyOutcome, VerifyReport};
 
 /// Execute `pack verify` on a pack directory.
 ///
@@ -77,17 +77,12 @@ pub fn execute_verify_expecting(
     // Step 5: Compare a pinned id with the id the manifest content produces. The declared
     // `manifest.pack_id` is only a claim; check `pack_id` above reports whether it is true.
     if let Some(expected) = expected_id {
-        let recomputed = manifest.recompute_pack_id();
-        let matches = recomputed == expected;
-        checks.expected_id = Some(matches);
-        if !matches {
-            findings.push(InvalidFinding {
-                code: "EXPECTED_ID_MISMATCH".to_string(),
-                path: None,
-                expected: Some(expected.to_string()),
-                actual: Some(recomputed),
-            });
-        }
+        check_expected_id(
+            &mut checks,
+            &mut findings,
+            expected,
+            &manifest.recompute_pack_id(),
+        );
     }
 
     let io_failure = findings
