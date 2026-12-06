@@ -39,7 +39,7 @@ impl MemberTypeResult {
 ///
 /// Detection rules (from plan contract):
 /// - `lock.v0` → `lockfile`
-/// - `rvl.v0`, `shape.v0`, `verify.v0`, `verify.report.v1`, `compare.v0` → `report`
+/// - `rvl.v0`, `shape.v0`, `verify.v0`, `verify.report.v1`, `compare.v0`, `coverage.report.v0` → `report`
 /// - `canon.v0`, `assess.v0` → `artifact`
 /// - `verify.rules.v0`, `verify.constraint.v1` → `rules`
 /// - `pack.v0` → `pack`
@@ -79,6 +79,7 @@ fn detect_from_json(text: &str) -> Option<MemberTypeResult> {
         | "shape.v0"
         | "verify.v0"
         | "verify.report.v1"
+        | "coverage.report.v0"
         | "compare.v0"
         | "twinning.twin-pair-proof.v0"
         | "twinning.v0"
@@ -217,6 +218,17 @@ mod tests {
         let result = detect_member_type(content, "verify.report.json");
         assert_eq!(result.member_type, "report");
         assert_eq!(result.artifact_version.as_deref(), Some("verify.v0"));
+    }
+
+    #[test]
+    fn detects_coverage_report() {
+        let bytes = include_bytes!("../../tests/fixtures/released/coverage.report.v0.json");
+        let result = detect_member_type(bytes, "coverage.report.v0.json");
+        assert_eq!(result.member_type, "report");
+        assert_eq!(
+            result.artifact_version.as_deref(),
+            Some("coverage.report.v0")
+        );
     }
 
     #[test]

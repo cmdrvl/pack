@@ -313,12 +313,20 @@ pack brief evidence/2025-12/ --training --max-chars 2000 --out brief.md
 | `--max-rows <N>` | Bound inline data rows per table (default 12, zero disables previews) |
 | `--max-chars <N>` | Limit Markdown to N Unicode characters including the truncation marker (minimum 256) |
 | `--training` | Omit the pack ID, member path labels, and drill-down inventory from the Markdown and filter provenance hashes and storage locations. Alias `--strip-hashes`. |
+| `--include-context <PATH>` | Include a verified Markdown member by exact pack path. Repeat for additional members. |
+| `--allow-context-in-training` | Explicitly permit selected Markdown in a training brief. Requires `--training` and `--include-context`. |
 | `--json` | Emit a typed `pack.brief.v0` report with the Markdown, tables, and verdicts. Both modes retain the top-level JSON pack ID for deduplication. |
 | `--out <FILE>` | Write a new file outside the pack and print `BRIEFED <pack_id>`. The default is stdout. |
 
 Exit `0` means the pack verified and the brief was produced. Exit `2` indicates a
 usage error or refusal. Verification failures produce a structured refusal with
 the underlying verification report. Briefs do not append witness records.
+
+Selected Markdown appears under **Domain Context** in pack path order, with
+leading YAML frontmatter removed and member prose capped at 4,000 Unicode
+characters. Audit dossiers are refused. Training Markdown omits member path
+labels and carries the selected prose as authored. JSON records the selected
+paths in `context_members`.
 
 Use `pack render` for a forensic dossier with the full member hash table and
 explicit audit slots. Use `pack brief` for data tables, source attribution,

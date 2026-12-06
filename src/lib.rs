@@ -203,6 +203,8 @@ pub fn run() -> u8 {
             max_rows,
             max_chars,
             training,
+            include_context,
+            allow_context_in_training,
             json,
         } => {
             let options = brief::BriefOptions {
@@ -213,6 +215,8 @@ pub fn run() -> u8 {
                 },
                 max_rows,
                 max_chars,
+                include_context,
+                allow_context_in_training,
             };
             let result = brief::execute_brief(&pack_dir, expect_id.as_deref(), &options).and_then(
                 |report| {

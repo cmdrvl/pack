@@ -78,6 +78,132 @@ const CHART: &str = r#"{
 }"#;
 
 #[test]
+fn coverage_020_report_is_a_typed_member_and_verdict() {
+    // Captured from the checksum-verified Coverage v0.2.0 release using its
+    // observed_notes.csv and pari_passu_whole_loan.coverage.yaml fixtures,
+    // with --declared-total 450000000 --no-witness --json.
+    let name = "coverage.report.v0.json";
+    let content = include_str!("fixtures/released/coverage.report.v0.json");
+    let (_temp, directory, manifest) = seal(&[(name, content)]);
+    assert_eq!(manifest.members.len(), 1);
+    assert_eq!(manifest.members[0].member_type, "report");
+    assert_eq!(
+        manifest.members[0].artifact_version.as_deref(),
+        Some("coverage.report.v0")
+    );
+
+    let run = |command: &str| {
+        pack()
+            .arg(command)
+            .arg(&directory)
+            .arg("--json")
+            .output()
+            .unwrap()
+    };
+    let verified = read_report(&run("verify"));
+    assert_eq!(verified["outcome"], "OK");
+    assert_eq!(verified["pack_id"], manifest.pack_id);
+    let inspected = read_report(&run("inspect"));
+    let inspected_member = &inspected["largest_members"][0];
+    assert_eq!(inspected_member["type"], "report");
+    assert_eq!(inspected_member["artifact_version"], "coverage.report.v0");
+    let brief = read_report(&run("brief"));
+    assert_eq!(brief["drill_down"][0]["kind"], "report");
+    assert_eq!(
+        brief["drill_down"][0]["artifact_version"],
+        "coverage.report.v0"
+    );
+    assert_eq!(brief["verdicts"][0]["kind"], "coverage");
+    assert_eq!(brief["verdicts"][0]["outcome"], "PARTIAL");
+}
+
+#[test]
+fn curated_context_is_explicit_bounded_and_matches_the_library() {
+    let context = "---\r\ntitle: Private selection metadata\r\n---\r\n**Domain scope**\r\n";
+    let oversized = "é".repeat(4_001);
+    let (_temp, directory, manifest) = seal(&[
+        ("context.md", context),
+        ("extra.md", &oversized),
+        ("README.md", "Other Markdown"),
+        ("dossier.md", "# Pack audit dossier\nInternal receipts"),
+        ("notes.txt", "Not Markdown"),
+    ]);
+    for flags in [&[][..], &["--training"][..]] {
+        let flags = [&["--json"][..], flags].concat();
+        let report = read_report(&brief(&directory, &flags));
+        assert!(report.get("context_members").is_none());
+        assert!(!report["markdown"]
+            .as_str()
+            .unwrap()
+            .contains("Domain Context"));
+    }
+    let flags = [
+        "--json",
+        "--include-context",
+        "extra.md",
+        "--include-context",
+        "context.md",
+    ];
+    let report = read_report(&brief(&directory, &flags));
+    assert_eq!(report["context_members"], json!(["context.md", "extra.md"]));
+    let markdown = report["markdown"].as_str().unwrap();
+    assert!(markdown.contains("## Domain Context\n\n**Domain scope**\r\n"));
+    assert!(markdown.contains("[context truncated]"));
+    assert_eq!(markdown.matches('é').count(), 4_000);
+    assert!(!markdown.contains("Private selection metadata"));
+    assert!(!markdown.contains("Other Markdown"));
+    for flags in [
+        &["--include-context", "missing.md"][..],
+        &["--include-context", "dossier.md"][..],
+        &["--include-context", "notes.txt"][..],
+        &["--training", "--include-context", "context.md"][..],
+    ] {
+        let refused = brief(&directory, flags);
+        assert_eq!(refused.status.code(), Some(2));
+        let report: Value = serde_json::from_slice(&refused.stdout).unwrap();
+        assert_eq!(report["outcome"], "REFUSAL");
+        assert!(report.get("markdown").is_none());
+    }
+
+    let report = read_report(&brief(
+        &directory,
+        &[
+            "--json",
+            "--training",
+            "--include-context",
+            "context.md",
+            "--allow-context-in-training",
+        ],
+    ));
+    let markdown = report["markdown"].as_str().unwrap();
+    assert!(markdown.contains("**Domain scope**"));
+    assert!(!markdown.contains("context.md"));
+    let members = [
+        ("context.md", context.as_bytes()),
+        ("extra.md", oversized.as_bytes()),
+        ("README.md", b"Other Markdown".as_slice()),
+        (
+            "dossier.md",
+            b"# Pack audit dossier\nInternal receipts".as_slice(),
+        ),
+        ("notes.txt", b"Not Markdown".as_slice()),
+    ];
+    let mut options = BriefOptions {
+        mode: BriefMode::Training,
+        include_context: vec!["context.md".into()],
+        ..BriefOptions::default()
+    };
+    assert!(brief_in_memory(&manifest, &members, &options).is_err());
+    options.allow_context_in_training = true;
+    assert_eq!(
+        brief_in_memory(&manifest, &members, &options)
+            .unwrap()
+            .markdown,
+        markdown
+    );
+}
+
+#[test]
 fn macro_pack_briefs_exact_values_and_bounds_the_series() {
     let mut series = String::from("period,value\n");
     for month in 0..957 {

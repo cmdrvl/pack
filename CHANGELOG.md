@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 - 2026-12-06
+
+- `pack brief` can include selected, verified Markdown via repeatable `--include-context` paths. Training briefs also require `--allow-context-in-training`. The same policy is available through the in-memory brief API.
+- Newly sealed `coverage.report.v0` artifacts are classified as typed report members. Existing packs retain their original manifests and IDs.
+
 ## 0.9.0 - 2026-12-04
 
 - Added `pack brief` for verified Markdown and `pack.brief.v0` JSON. Briefs combine dataset summaries, lineage, receipt counts, report verdicts, and bounded CSV previews. Agent briefs include drill-down paths, and `--training` omits the pack ID and member inventory from the Markdown.

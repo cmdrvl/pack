@@ -1,7 +1,7 @@
 {
   "schema_version": "operator.v1",
   "name": "pack",
-  "tool_version": "0.9.0",
+  "tool_version": "0.10.0",
   "contract_version": "1.0.0",
   "description": "Seal lockfiles, reports, rules, registry artifacts, and profile identity into immutable evidence packs",
   "repository": "https://github.com/cmdrvl/pack",
@@ -71,6 +71,8 @@
         { "name": "expect-id", "flag": "--expect-id", "type": "pack_id" },
         { "name": "max-rows", "flag": "--max-rows", "type": "integer", "default": 12 },
         { "name": "training", "flag": "--training", "aliases": ["--strip-hashes"], "type": "boolean" },
+        { "name": "include-context", "flag": "--include-context", "type": "string", "repeatable": true },
+        { "name": "allow-context-in-training", "flag": "--allow-context-in-training", "type": "boolean" },
         { "name": "max-chars", "flag": "--max-chars", "type": "integer", "minimum": 256 },
         { "name": "json", "flag": "--json", "type": "boolean" }
       ],

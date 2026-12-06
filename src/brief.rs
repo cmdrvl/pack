@@ -3,7 +3,7 @@
 mod tabular;
 mod verdicts;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use serde::Serialize;
@@ -27,6 +27,10 @@ pub struct BriefOptions {
     pub mode: BriefMode,
     pub max_rows: usize,
     pub max_chars: Option<usize>,
+    /// Exact manifest paths to verified Markdown members.
+    pub include_context: Vec<String>,
+    /// Allow the selected Markdown to appear in the training brief.
+    pub allow_context_in_training: bool,
 }
 
 impl Default for BriefOptions {
@@ -35,6 +39,8 @@ impl Default for BriefOptions {
             mode: BriefMode::Agent,
             max_rows: 12,
             max_chars: None,
+            include_context: Vec::new(),
+            allow_context_in_training: false,
         }
     }
 }
@@ -59,6 +65,8 @@ pub struct BriefReport {
     pub summary: BTreeMap<String, String>,
     pub verdicts: Vec<BriefVerdict>,
     pub tables: Vec<BriefTable>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub context_members: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub drill_down: Vec<BriefMember>,
     pub truncated: bool,
@@ -173,6 +181,7 @@ fn build_report(
     }
     let agent = options.mode == BriefMode::Agent;
     let bytes: BTreeMap<_, _> = member_bytes.iter().copied().collect();
+    let context = domain_context(&bytes, options)?;
     let mut members: Vec<_> = manifest.members.iter().collect();
     members.sort_by_key(|member| &member.path);
     let has_series = members.iter().any(|member| {
@@ -309,6 +318,21 @@ fn build_report(
         }
     }
     markdown.push_str(&data);
+    if !context.is_empty() {
+        markdown.push_str("\n## Domain Context\n");
+        for (_, prose) in &context {
+            markdown.push('\n');
+            if let Some((cut, _)) = prose.char_indices().nth(4_000) {
+                markdown.push_str(&prose[..cut]);
+                markdown.push_str("\n\n[context truncated]\n");
+            } else {
+                markdown.push_str(prose);
+                if !prose.ends_with('\n') {
+                    markdown.push('\n');
+                }
+            }
+        }
+    }
     if !drill_down.is_empty() {
         markdown.push_str("\n## Available pack members (drill-down)\n\n");
         for member in &drill_down {
@@ -349,10 +373,94 @@ fn build_report(
         summary,
         verdicts,
         tables,
+        context_members: context
+            .into_iter()
+            .map(|(path, _)| path.to_owned())
+            .collect(),
         drill_down,
         truncated,
         markdown,
     })
+}
+
+fn domain_context<'a>(
+    bytes: &BTreeMap<&str, &'a [u8]>,
+    options: &'a BriefOptions,
+) -> Result<Vec<(&'a str, &'a str)>, Box<RefusalEnvelope>> {
+    if options.allow_context_in_training
+        && (options.mode != BriefMode::Training || options.include_context.is_empty())
+    {
+        return Err(context_refusal(
+            "--allow-context-in-training requires --training and --include-context",
+            None,
+        ));
+    }
+    if options.mode == BriefMode::Training
+        && !options.include_context.is_empty()
+        && !options.allow_context_in_training
+    {
+        return Err(context_refusal(
+            "Training context requires explicit opt-in (--allow-context-in-training)",
+            None,
+        ));
+    }
+    let paths: BTreeSet<_> = options.include_context.iter().map(String::as_str).collect();
+    paths
+        .into_iter()
+        .map(|path| {
+            let bytes = bytes
+                .get(path)
+                .ok_or_else(|| context_refusal("Context path is not a pack member", Some(path)))?;
+            if !path
+                .rsplit_once('.')
+                .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("md"))
+            {
+                return Err(context_refusal(
+                    "Context member must be Markdown (.md)",
+                    Some(path),
+                ));
+            }
+            let text = std::str::from_utf8(bytes)
+                .map_err(|_| context_refusal("Context member must be UTF-8", Some(path)))?;
+            let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+            let prose = strip_context_frontmatter(text).ok_or_else(|| {
+                context_refusal("Context member has unclosed YAML frontmatter", Some(path))
+            })?;
+            if prose.trim_start().starts_with("# Pack audit dossier") {
+                return Err(context_refusal(
+                    "Context member is a pack audit dossier",
+                    Some(path),
+                ));
+            }
+            Ok((path, prose))
+        })
+        .collect()
+}
+
+fn strip_context_frontmatter(text: &str) -> Option<&str> {
+    let mut lines = text.split_inclusive('\n');
+    let Some(opening) = lines.next() else {
+        return Some(text);
+    };
+    if opening.trim_end_matches(['\r', '\n']) != "---" {
+        return Some(text);
+    }
+    let mut offset = opening.len();
+    for line in lines {
+        offset += line.len();
+        if line.trim_end_matches(['\r', '\n']) == "---" {
+            return Some(&text[offset..]);
+        }
+    }
+    None
+}
+
+fn context_refusal(message: &str, path: Option<&str>) -> Box<RefusalEnvelope> {
+    Box::new(RefusalEnvelope::new(
+        RefusalCode::BadPack,
+        Some(message.into()),
+        path.map(|path| json!({"path": path})),
+    ))
 }
 
 fn extract_lineage(lines: &mut Vec<String>, doc: &Node<'_>, agent: bool) {
@@ -435,7 +543,7 @@ fn facts(doc: &Node<'_>, fields: &[(&str, &str)]) -> Vec<String> {
 }
 
 fn member_kind<'a>(path: &str, detected: &'a str) -> &'a str {
-    if detected == "profile" {
+    if matches!(detected, "profile" | "report") {
         return detected;
     }
     match path

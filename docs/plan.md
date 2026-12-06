@@ -374,6 +374,7 @@ Profile identity enrichment is additive:
 ```text
 pack brief <PACK_DIR> [--expect-id <PACK_ID>] [--max-rows <N>]
                      [--training|--strip-hashes] [--max-chars <N>] [--json] [--out <FILE>]
+                     [--include-context <PATH>]... [--allow-context-in-training]
 ```
 
 The CLI checks directory integrity before extraction and checks the loaded
@@ -396,6 +397,15 @@ internal storage locations, and member-path labels. `--json` emits
 creation time, title, summary, typed verdict and table arrays, and the
 truncation flag. Agent JSON also includes the member inventory. The minimum
 Markdown limit is 256 Unicode characters, including the truncation marker.
+
+Curated Markdown is included only by exact, repeatable `--include-context`
+member paths. Training output also requires `--allow-context-in-training`.
+The CLI and in-memory API verify the full pack before reading the selected
+members. They deduplicate and sort paths, strip leading YAML frontmatter, and
+emit up to 4,000 Unicode characters per member with a visible truncation
+marker. Missing or non-Markdown paths, invalid UTF-8, unclosed frontmatter,
+and Pack audit dossiers produce `E_BAD_PACK`. JSON includes the selected
+paths in `context_members`.
 
 Exit `0` indicates a verified brief. On `--out`, the CLI publishes a new file
 outside the evidence directory and prints `BRIEFED <pack_id>`. Exit `2` covers

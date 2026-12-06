@@ -95,6 +95,14 @@ pub enum Command {
         #[arg(long, visible_alias = "strip-hashes")]
         training: bool,
 
+        /// Include a verified Markdown member by its exact pack path. Repeat to include more.
+        #[arg(long, value_name = "PATH")]
+        include_context: Vec<String>,
+
+        /// Opt into including selected context in training output.
+        #[arg(long)]
+        allow_context_in_training: bool,
+
         /// Emit the structured pack.brief.v0 JSON report.
         #[arg(long)]
         json: bool,
